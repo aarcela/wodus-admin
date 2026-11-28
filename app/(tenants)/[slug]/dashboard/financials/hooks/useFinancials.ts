@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { financialService } from '@/lib/services/financialService';
+import { financialService, PaymentAlreadyReviewedError } from '@/lib/services/financialService';
 import { incomeService } from '@/lib/services/incomeService';
 import { 
   PaymentRecord, 
@@ -208,7 +208,12 @@ export function useFinancials(period: string, customRange?: { start: Date; end: 
       );
       void fetchFinancials();
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PaymentAlreadyReviewedError) {
+        void fetchFinancials();
+        toast(t('This payment was already reviewed.'), 'warning');
+        return true;
+      }
       toast(t('Error approving payment. Please try again.'), 'error');
       return false;
     }
@@ -220,7 +225,12 @@ export function useFinancials(period: string, customRange?: { start: Date; end: 
       toast(t('Payment rejected'), 'warning');
       void fetchFinancials();
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PaymentAlreadyReviewedError) {
+        void fetchFinancials();
+        toast(t('This payment was already reviewed.'), 'warning');
+        return true;
+      }
       toast(t('Error rejecting payment. Please try again.'), 'error');
       return false;
     }

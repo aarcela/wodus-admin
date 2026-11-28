@@ -32,7 +32,7 @@ import {
 import { athleteService, PlanSessionUsage } from '@/lib/services/athleteService';
 import { membershipPlanService } from '@/lib/services/membershipPlanService';
 import { MembershipPlan, PaymentRecord, Profile } from '@/lib/types/gym';
-import { financialService } from '@/lib/services/financialService';
+import { financialService, PaymentAlreadyReviewedError } from '@/lib/services/financialService';
 import PaymentReviewPanel from '@/components/PaymentReviewPanel';
 import { currencySymbol } from '@/lib/currency';
 import type { TranslationKey } from '@/lib/translations';
@@ -465,7 +465,11 @@ export default function AthleteDetailPage() {
         'success',
       );
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PaymentAlreadyReviewedError) {
+        toast(t('This payment was already reviewed.'), 'warning');
+        return true;
+      }
       toast(t('Error approving payment. Please try again.'), 'error');
       return false;
     }
@@ -476,7 +480,11 @@ export default function AthleteDetailPage() {
       await financialService.rejectPayment(payment.id, payment.user_id, reason || undefined);
       toast(t('Payment rejected'), 'warning');
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PaymentAlreadyReviewedError) {
+        toast(t('This payment was already reviewed.'), 'warning');
+        return true;
+      }
       toast(t('Error rejecting payment. Please try again.'), 'error');
       return false;
     }

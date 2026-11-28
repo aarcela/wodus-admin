@@ -10,6 +10,13 @@ import {
 import { getCachedFxRate, setCachedFxRate } from '@/lib/fx-cache';
 
 const PAYMENT_PROOFS_BUCKET = 'payment-proofs';
+
+export class PaymentAlreadyReviewedError extends Error {
+  constructor() {
+    super('Payment is no longer pending');
+    this.name = 'PaymentAlreadyReviewedError';
+  }
+}
 const SIGNED_URL_TTL_SECONDS = 60 * 10;
 
 export function getPaymentProofPath(value: string): string {
@@ -159,12 +166,15 @@ export const financialService = {
   },
 
   async approvePayment(paymentId: string, userId: string): Promise<{ activated: boolean }> {
-    const { error: payError } = await supabase
+    const { data: updated, error: payError } = await supabase
       .from('payments')
       .update({ status: 'approved' })
-      .eq('id', paymentId);
+      .eq('id', paymentId)
+      .eq('status', 'pending')
+      .select('id');
 
     if (payError) throw payError;
+    if (!updated?.length) throw new PaymentAlreadyReviewedError();
 
     const profileUpdate = await buildPaymentApprovedProfileUpdate(supabase, userId);
 
@@ -184,12 +194,15 @@ export const financialService = {
   },
 
   async rejectPayment(paymentId: string, userId?: string, reason?: string): Promise<void> {
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('payments')
       .update({ status: 'rejected', rejection_reason: reason ?? null })
-      .eq('id', paymentId);
+      .eq('id', paymentId)
+      .eq('status', 'pending')
+      .select('id');
 
     if (error) throw error;
+    if (!updated?.length) throw new PaymentAlreadyReviewedError();
 
     if (userId) await this.notifyPaymentStatus(userId, 'rejected', reason);
   },
