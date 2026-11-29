@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useDashboardData } from '@/lib/hooks/useDashboardData';
-import { financialService } from '@/lib/services/financialService';
+import { financialService, PaymentAlreadyReviewedError } from '@/lib/services/financialService';
 import {
   CheckCircle, RefreshCw,
   AlertTriangle, ShieldAlert,
@@ -107,7 +107,12 @@ export default function DashboardPage() {
         'success',
       );
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PaymentAlreadyReviewedError) {
+        removePaymentLocally(payment.id);
+        toast(t('This payment was already reviewed.'), 'warning');
+        return true;
+      }
       toast(t('Error approving payment. Please try again.'), 'error');
       return false;
     }
@@ -119,7 +124,12 @@ export default function DashboardPage() {
       removePaymentLocally(payment.id);
       toast(t('Payment rejected'), 'warning');
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PaymentAlreadyReviewedError) {
+        removePaymentLocally(payment.id);
+        toast(t('This payment was already reviewed.'), 'warning');
+        return true;
+      }
       toast(t('Error rejecting payment. Please try again.'), 'error');
       return false;
     }

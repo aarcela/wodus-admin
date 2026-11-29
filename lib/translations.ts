@@ -621,6 +621,7 @@ export const translations = {
     'Partial payment recorded. Membership still unpaid.':
       'Partial payment recorded. Membership still unpaid.',
     'Error approving payment. Please try again.': 'Error approving payment. Please try again.',
+    'This payment was already reviewed.': 'This payment was already reviewed.',
     'Payment rejected': 'Payment rejected',
     'Error rejecting payment. Please try again.': 'Error rejecting payment. Please try again.',
     'Expiry sync error.': 'Expiry sync error.',
@@ -2920,6 +2921,7 @@ export const translations = {
     'Partial payment recorded. Membership still unpaid.':
       'Abono registrado. La membresía sigue impaga.',
     'Error approving payment. Please try again.': 'Error al aprobar el pago. Inténtalo de nuevo.',
+    'This payment was already reviewed.': 'Este pago ya fue revisado.',
     'Payment rejected': 'Pago rechazado',
     'Error rejecting payment. Please try again.': 'Error al rechazar el pago. Inténtalo de nuevo.',
     'Expiry sync error.': 'Error al sincronizar vencimientos.',

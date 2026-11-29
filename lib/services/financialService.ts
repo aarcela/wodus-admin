@@ -10,6 +10,13 @@ import {
 import { getCachedFxRate, setCachedFxRate } from '@/lib/fx-cache';
 
 const PAYMENT_PROOFS_BUCKET = 'payment-proofs';
+
+export class PaymentAlreadyReviewedError extends Error {
+  constructor() {
+    super('Payment is no longer pending');
+    this.name = 'PaymentAlreadyReviewedError';
+  }
+}
 const SIGNED_URL_TTL_SECONDS = 60 * 10;
 
 export function getPaymentProofPath(value: string): string {
@@ -159,24 +166,38 @@ export const financialService = {
   },
 
   async approvePayment(paymentId: string, userId: string): Promise<{ activated: boolean }> {
-    const { error: payError } = await supabase
+    const { data: updated, error: payError } = await supabase
       .from('payments')
       .update({ status: 'approved' })
-      .eq('id', paymentId);
+      .eq('id', paymentId)
+      .eq('status', 'pending')
+      .select('id');
 
     if (payError) throw payError;
+    if (!updated?.length) throw new PaymentAlreadyReviewedError();
 
-    const profileUpdate = await buildPaymentApprovedProfileUpdate(supabase, userId);
+    let profileUpdate: Awaited<ReturnType<typeof buildPaymentApprovedProfileUpdate>>;
+    try {
+      profileUpdate = await buildPaymentApprovedProfileUpdate(supabase, userId);
 
-    // null means the period's due amount hasn't been fully covered yet by the
-    // sum of approved payments — leave solvency/period untouched (partial payment).
-    if (profileUpdate) {
-      const { error: profError } = await supabase
-        .from('profiles')
-        .update(profileUpdate)
-        .eq('id', userId);
+      // null means the period's due amount hasn't been fully covered yet by the
+      // sum of approved payments — leave solvency/period untouched (partial payment).
+      if (profileUpdate) {
+        const { error: profError } = await supabase
+          .from('profiles')
+          .update(profileUpdate)
+          .eq('id', userId);
 
-      if (profError) throw profError;
+        if (profError) throw profError;
+      }
+    } catch (error) {
+      // Put the payment back so staff can retry Approve instead of hitting "already reviewed".
+      await supabase
+        .from('payments')
+        .update({ status: 'pending' })
+        .eq('id', paymentId)
+        .eq('status', 'approved');
+      throw error;
     }
 
     await this.notifyPaymentStatus(userId, 'approved');
@@ -184,12 +205,15 @@ export const financialService = {
   },
 
   async rejectPayment(paymentId: string, userId?: string, reason?: string): Promise<void> {
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('payments')
       .update({ status: 'rejected', rejection_reason: reason ?? null })
-      .eq('id', paymentId);
+      .eq('id', paymentId)
+      .eq('status', 'pending')
+      .select('id');
 
     if (error) throw error;
+    if (!updated?.length) throw new PaymentAlreadyReviewedError();
 
     if (userId) await this.notifyPaymentStatus(userId, 'rejected', reason);
   },
