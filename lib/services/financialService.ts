@@ -176,17 +176,28 @@ export const financialService = {
     if (payError) throw payError;
     if (!updated?.length) throw new PaymentAlreadyReviewedError();
 
-    const profileUpdate = await buildPaymentApprovedProfileUpdate(supabase, userId);
+    let profileUpdate: Awaited<ReturnType<typeof buildPaymentApprovedProfileUpdate>>;
+    try {
+      profileUpdate = await buildPaymentApprovedProfileUpdate(supabase, userId);
 
-    // null means the period's due amount hasn't been fully covered yet by the
-    // sum of approved payments — leave solvency/period untouched (partial payment).
-    if (profileUpdate) {
-      const { error: profError } = await supabase
-        .from('profiles')
-        .update(profileUpdate)
-        .eq('id', userId);
+      // null means the period's due amount hasn't been fully covered yet by the
+      // sum of approved payments — leave solvency/period untouched (partial payment).
+      if (profileUpdate) {
+        const { error: profError } = await supabase
+          .from('profiles')
+          .update(profileUpdate)
+          .eq('id', userId);
 
-      if (profError) throw profError;
+        if (profError) throw profError;
+      }
+    } catch (error) {
+      // Put the payment back so staff can retry Approve instead of hitting "already reviewed".
+      await supabase
+        .from('payments')
+        .update({ status: 'pending' })
+        .eq('id', paymentId)
+        .eq('status', 'approved');
+      throw error;
     }
 
     await this.notifyPaymentStatus(userId, 'approved');
