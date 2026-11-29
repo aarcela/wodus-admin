@@ -7,7 +7,7 @@ on:
 
 jobs:
   ci:
-    name: lint and typecheck
+    name: lint, typecheck and test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,3 +34,9 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Demo parser tests
+        run: pnpm test:demo
