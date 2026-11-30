@@ -241,9 +241,12 @@ export async function POST(request: Request) {
         duplicatePayment = dupPayment || null;
       }
 
-      // Store extracted bank and reference
+      // Store extracted bank and reference. A unique index (tenant, reference) over
+      // pending/approved payments rejects a reference another live payment already
+      // holds (error 23505): that is a confirmed duplicate, so keep the bank only
+      // and make sure the other payment is reported.
       if (extraction.bank || extraction.reference) {
-        await staffAuth.supabase
+        const { error: storeError } = await staffAuth.supabase
           .from('payments')
           .update({
             ai_extracted_bank: extraction.bank,
@@ -251,6 +254,26 @@ export async function POST(request: Request) {
             tenant_id: tenantId,
           })
           .eq('id', paymentId);
+        if (storeError?.code === '23505') {
+          await staffAuth.supabase
+            .from('payments')
+            .update({ ai_extracted_bank: extraction.bank, tenant_id: tenantId })
+            .eq('id', paymentId);
+          if (!duplicatePayment && extraction.reference) {
+            const { data: conflicting } = await staffAuth.supabase
+              .from('payments')
+              .select('id, created_at, user_id')
+              .eq('tenant_id', tenantId)
+              .eq('ai_extracted_reference', extraction.reference)
+              .neq('id', paymentId)
+              .in('status', ['pending', 'approved'])
+              .limit(1)
+              .maybeSingle();
+            duplicatePayment = conflicting || null;
+          }
+        } else if (storeError) {
+          console.error('Could not store extracted proof data:', storeError);
+        }
       }
 
       // Get BCV rate for plan price comparison

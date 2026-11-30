@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { requireStaffApi } from '@/lib/require-staff-api';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 
+// Every handler below calls requireStaffApi() WITHOUT { write: true }: the trial
+// write-lock is skipped on purpose. Andres decided (2026-11-30) that gyms whose trial
+// expired keep bookings (attendance, adding/removing athletes) working until the gym is
+// deactivated. These routes write with the service role, so the DB trigger
+// prevent_staff_trial_readonly does not block them either.
 export async function PATCH(request: Request) {
   const staffAuth = await requireStaffApi();
   if ('error' in staffAuth) return staffAuth.error;

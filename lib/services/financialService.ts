@@ -1,5 +1,5 @@
 import { supabase } from '../supabase';
-import { buildPaymentApprovedProfileUpdate, getMemberPeriodBalance } from '../plan-period';
+import { getMemberPeriodBalance } from '../plan-period';
 import { PaymentMethod, PaymentRecord } from '@/lib/types/gym';
 import {
   CurrencyType,
@@ -165,43 +165,21 @@ export const financialService = {
     }
   },
 
+  /**
+   * Approves a pending payment and advances the member's period in one database
+   * transaction (public.approve_payment). Throws PaymentAlreadyReviewedError when
+   * the payment is no longer pending, so a stale click does nothing.
+   */
   async approvePayment(paymentId: string, userId: string): Promise<{ activated: boolean }> {
-    const { data: updated, error: payError } = await supabase
-      .from('payments')
-      .update({ status: 'approved' })
-      .eq('id', paymentId)
-      .eq('status', 'pending')
-      .select('id');
+    const { data, error } = await supabase.rpc('approve_payment', { p_payment_id: paymentId });
+    if (error) throw error;
 
-    if (payError) throw payError;
-    if (!updated?.length) throw new PaymentAlreadyReviewedError();
-
-    let profileUpdate: Awaited<ReturnType<typeof buildPaymentApprovedProfileUpdate>>;
-    try {
-      profileUpdate = await buildPaymentApprovedProfileUpdate(supabase, userId);
-
-      // null means the period's due amount hasn't been fully covered yet by the
-      // sum of approved payments — leave solvency/period untouched (partial payment).
-      if (profileUpdate) {
-        const { error: profError } = await supabase
-          .from('profiles')
-          .update(profileUpdate)
-          .eq('id', userId);
-
-        if (profError) throw profError;
-      }
-    } catch (error) {
-      // Put the payment back so staff can retry Approve instead of hitting "already reviewed".
-      await supabase
-        .from('payments')
-        .update({ status: 'pending' })
-        .eq('id', paymentId)
-        .eq('status', 'approved');
-      throw error;
-    }
+    const result = data as { status?: string; activated?: boolean } | null;
+    if (result?.status === 'already_reviewed') throw new PaymentAlreadyReviewedError();
+    if (result?.status !== 'approved') throw new Error('Unexpected approve_payment response');
 
     await this.notifyPaymentStatus(userId, 'approved');
-    return { activated: Boolean(profileUpdate) };
+    return { activated: Boolean(result.activated) };
   },
 
   async rejectPayment(paymentId: string, userId?: string, reason?: string): Promise<void> {
