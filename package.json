@@ -16,7 +16,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:demo": "node --import ./scripts/ts-alias-register.mjs --test scripts/test-demo-parse.mjs"
+    "test:demo": "node --import ./scripts/ts-alias-register.mjs --test scripts/test-demo-parse.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@sentry/nextjs": "^11.0.0",
@@ -46,7 +47,8 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.3.5",
     "tailwindcss": "^4.3.3",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
