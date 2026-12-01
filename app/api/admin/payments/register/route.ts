@@ -3,6 +3,7 @@ import { requireStaffApi } from '@/lib/require-staff-api';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { buildPaymentApprovedProfileUpdate } from '@/lib/plan-period';
 import { sendPaymentApprovedPush } from '@/lib/push';
+import { insertDeskPaymentOnce } from '@/lib/desk-payments';
 
 /**
  * Staff records a payment taken at the desk (cash, transfer seen in person…).
@@ -12,8 +13,16 @@ import { sendPaymentApprovedPush } from '@/lib/push';
  *
  * Service role is used for the insert/update because payments RLS is written
  * for athletes inserting their own rows; tenant ownership is verified first.
+ *
+ * Idempotent against double clicks / retries: an identical desk payment saved in the
+ * last 30 seconds is returned as `duplicate: true` and nothing is renewed twice
+ * (see lib/desk-payments.ts).
  */
 export async function POST(request: Request) {
+  // Intentionally requireStaffApi() WITHOUT { write: true }: the trial write-lock is
+  // skipped on purpose. Andres decided (2026-11-30) that gyms whose trial expired keep
+  // desk payments working until the gym is deactivated. Because this route writes with
+  // the service role, the DB trigger prevent_staff_trial_readonly does not block it either.
   const staffAuth = await requireStaffApi();
   if ('error' in staffAuth) return staffAuth.error;
 
@@ -79,20 +88,10 @@ export async function POST(request: Request) {
       proof_image_url: null as string | null,
     };
 
-    let { data: payment, error: insertError } = await supabaseAdmin
-      .from('payments')
-      .insert(row)
-      .select('id')
-      .single();
-    // Older schemas keep proof_image_url NOT NULL — store an empty path instead.
-    if (insertError?.code === '23502') {
-      ({ data: payment, error: insertError } = await supabaseAdmin
-        .from('payments')
-        .insert({ ...row, proof_image_url: '' })
-        .select('id')
-        .single());
+    const { id: paymentId, duplicate } = await insertDeskPaymentOnce(supabaseAdmin, row);
+    if (duplicate) {
+      return NextResponse.json({ id: paymentId, activated: false, duplicate: true });
     }
-    if (insertError) throw insertError;
 
     const profileUpdate = await buildPaymentApprovedProfileUpdate(supabaseAdmin, member.id, staffTenantId);
     if (profileUpdate) {
@@ -110,7 +109,7 @@ export async function POST(request: Request) {
       console.error('Register payment push failed:', pushError);
     }
 
-    return NextResponse.json({ id: payment?.id, activated: Boolean(profileUpdate) });
+    return NextResponse.json({ id: paymentId, activated: Boolean(profileUpdate), duplicate: false });
   } catch (error: unknown) {
     console.error('Register payment error:', error);
     const message = error instanceof Error ? error.message : 'Internal Server Error';

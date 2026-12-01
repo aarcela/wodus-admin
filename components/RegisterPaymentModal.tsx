@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, Loader2, X } from 'lucide-react';
 import { useToast } from './Toast';
 import { useLanguage } from './LanguageContext';
@@ -35,6 +35,8 @@ export default function RegisterPaymentModal({ isOpen, onClose, onSaved, athlete
 
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [methodId, setMethodId] = useState<string>('');
+  // State updates are async, so two clicks in the same frame could both pass `saving`.
+  const submittingRef = useRef(false);
   const [currency, setCurrency] = useState<string>(currencies.reference);
   const [amount, setAmount] = useState('');
   const [rate, setRate] = useState<number | null>(null);
@@ -95,7 +97,8 @@ export default function RegisterPaymentModal({ isOpen, onClose, onSaved, athlete
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSave) return;
+    if (!canSave || submittingRef.current) return;
+    submittingRef.current = true;
     setSaving(true);
     try {
       const res = await fetch('/api/admin/payments/register', {
@@ -113,17 +116,23 @@ export default function RegisterPaymentModal({ isOpen, onClose, onSaved, athlete
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || t('Could not save the payment.'));
-      toast(
-        data.activated
-          ? t('Payment saved. Membership renewed.')
-          : t('Payment saved. The plan is not fully paid yet.'),
-        'success',
-      );
+      if (data.duplicate) {
+        // The server found an identical desk payment saved moments ago: nothing new recorded.
+        toast(t('This payment was already saved.'), 'warning');
+      } else {
+        toast(
+          data.activated
+            ? t('Payment saved. Membership renewed.')
+            : t('Payment saved. The plan is not fully paid yet.'),
+          'success',
+        );
+      }
       onSaved();
       onClose();
     } catch (err) {
       toast(err instanceof Error ? err.message : t('Could not save the payment.'), 'error');
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
