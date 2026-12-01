@@ -5,6 +5,7 @@
 // Limits: single connection, so no real concurrency (the FOR UPDATE row locks are not exercised);
 // pg_cron / pg_net / storage are not loaded. See tests/sql/README.md.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   type ProdDb, loadProdDb, seedTwoGyms, createClass, as, T1, U,
 } from './helpers/prod-db';
@@ -259,24 +260,105 @@ describe('cancel and waitlist promotion', () => {
   });
 });
 
-describe('KNOWN ISSUE (found by these tests, not part of PR #31): waitlist join ignores guests', () => {
-  beforeAll(async () => { db = await loadProdDb(); }, 120000);
+describe('waitlist join counts guests like book_class (migration 20261201180000_waitlist_join_counts_guests.sql)', () => {
+  // Bug found by these tests: private.join_class_waitlist counted only member bookings, so when guests held the
+  // remaining seats a member who joined the waitlist was booked straight in (3 people in a 2-seat class).
+  // The snapshot is production as of 2026-11-30 (still buggy). This block applies the fix migration to the
+  // in-memory PGlite copy only, then checks the correct behaviour. Re-applying it after production has it is harmless.
+  const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261201180000_waitlist_join_counts_guests.sql', import.meta.url), 'utf8');
+  const GUEST = '00000000-0000-4000-8000-0000000000f1';
+  const addGuest = async (classId: string, status = 'booked') => {
+    await db.query(`insert into guest_athletes (id, tenant_id, full_name) values ($1, $2, 'Guest') on conflict do nothing`, [GUEST, T1]);
+    await db.query(`insert into guest_bookings (tenant_id, class_id, guest_athlete_id, status) values ($1,$2,$3,$4)`, [T1, classId, GUEST, status]);
+  };
+  const occupancy = async (c: string) => (await db.query<{ n: number }>(`select public.class_active_occupancy($1) n`, [c])).rows[0].n;
+
+  beforeAll(async () => {
+    db = await loadProdDb();
+    await db.exec(MIGRATION);
+  }, 120000);
   beforeEach(async () => { await seedTwoGyms(db); });
 
-  // private.join_class_waitlist decides "is there a free seat?" with count(*) over bookings only
-  // (guest_bookings are ignored, and no_show rows are counted). book_class, promote_class_waitlist and the
-  // coach RPCs all use public.class_active_occupancy, which includes guests. So when guests fill the
-  // remaining seats, a member who taps "join waitlist" is booked straight in and the class is oversold.
-  // This test pins the CURRENT behaviour. When join_class_waitlist is fixed to use class_active_occupancy,
-  // it fails: change the expectations to action 'waitlisted' and occupancy 2.
-  it('oversells a class when a guest holds the last seat and a member joins the waitlist', async () => {
+  it('waitlists (does not book) a member when a guest holds the last seat, and the class stays within capacity', async () => {
     const c = await createClass(db, 2);
-    await db.query(`insert into guest_athletes (id, tenant_id, full_name) values ('00000000-0000-4000-8000-0000000000f1', $1, 'Guest')`, [T1]);
-    await db.query(`insert into guest_bookings (tenant_id, class_id, guest_athlete_id) values ($1,$2,'00000000-0000-4000-8000-0000000000f1')`, [T1, c]);
+    await addGuest(c);
     await book(U.m1, c); // 1 guest + 1 member = 2 of 2 seats
-    expect(await join(U.m2, c)).toMatchObject({ status: 'success', action: 'booked' }); // should be 'waitlisted'
-    const occ = (await db.query<{ n: number }>(`select public.class_active_occupancy($1) n`, [c])).rows[0].n;
-    expect(occ).toBe(3); // 3 people in a 2-seat class
+    expect(await join(U.m2, c)).toMatchObject({ status: 'success', action: 'waitlisted', position: 1 });
+    expect(await occupancy(c)).toBe(2);
+    expect(await bookingUsers(c)).toEqual([U.m1]);
+    expect((await waitlist(c, U.m2)).status).toBe('active');
+  });
+
+  it('still books the member when guests leave a seat free', async () => {
+    const c = await createClass(db, 3);
+    await addGuest(c);
+    await book(U.m1, c);
+    expect(await join(U.m2, c)).toMatchObject({ status: 'success', action: 'booked' });
+    expect(await occupancy(c)).toBe(3);
+  });
+
+  it('a guest with status no_show or cancelled does not hold a seat', async () => {
+    const c = await createClass(db, 1);
+    await addGuest(c, 'no_show');
+    expect(await join(U.m1, c)).toMatchObject({ status: 'success', action: 'booked' });
+  });
+
+  it('a member booking marked no_show no longer blocks a seat (it is not an active seat in book_class either)', async () => {
+    const c = await createClass(db, 1);
+    await book(U.m1, c);
+    await db.query(`update bookings set status = 'no_show' where user_id = $1 and class_id = $2`, [U.m1, c]);
+    expect(await occupancy(c)).toBe(0);
+    expect(await join(U.m2, c)).toMatchObject({ status: 'success', action: 'booked' });
+  });
+
+  it('a guest-held seat that frees up promotes the waitlisted member', async () => {
+    const c = await createClass(db, 2);
+    await addGuest(c);
+    await book(U.m1, c);
+    await join(U.m2, c);
+    await cancel(U.m1, c);
+    expect(await bookingUsers(c)).toEqual([U.m2]);
+    expect((await waitlist(c, U.m2)).status).toBe('promoted');
+  });
+
+  it('keeps the old rules: already booked, already waitlisted, overdue, other gym', async () => {
+    const c = await createClass(db, 1);
+    await book(U.m1, c);
+    expect(await join(U.m1, c)).toMatchObject({ status: 'error', message: 'Already booked.' });
+    await join(U.m2, c);
+    expect(await join(U.m2, c)).toMatchObject({ action: 'waitlisted', message: 'You are already on the waitlist.' });
+    await db.query(`update profiles set plan_period_start = now() - interval '10 days' where id = $1`, [U.m3]);
+    expect(await join(U.m3, c)).toMatchObject({ status: 'error', code: 'blocked_overdue' });
+    await expect(join(U.member2, c)).rejects.toThrow(/Tenant mismatch/);
+  });
+
+  it('keeps grants and wrapper: authenticated can call public.join_class_waitlist, anon cannot, private stays unreachable for anon', async () => {
+    const priv = (role: string) => db.query<{ ok: boolean }>(`select has_function_privilege($1, 'private.join_class_waitlist(uuid)', 'execute') ok`, [role]);
+    const pub = (role: string) => db.query<{ ok: boolean }>(`select has_function_privilege($1, 'public.join_class_waitlist(uuid)', 'execute') ok`, [role]);
+    expect((await priv('authenticated')).rows[0].ok).toBe(true);
+    expect((await priv('anon')).rows[0].ok).toBe(false);
+    expect((await pub('authenticated')).rows[0].ok).toBe(true);
+    expect((await pub('service_role')).rows[0].ok).toBe(true);
+    expect((await pub('anon')).rows[0].ok).toBe(false);
+  });
+
+  it('the UNDO block at the bottom of the migration restores the old behaviour exactly (guests ignored again)', async () => {
+    const undo = MIGRATION.split('\n')
+      .slice(MIGRATION.split('\n').findIndex((l) => l.startsWith('-- UNDO')) + 2)
+      .filter((l) => l.startsWith('--'))
+      .map((l) => l.replace(/^-- ?/, ''))
+      .join('\n');
+    expect(undo).toContain('CREATE OR REPLACE FUNCTION private.join_class_waitlist');
+    await db.exec(undo);
+    try {
+      const c = await createClass(db, 2);
+      await addGuest(c);
+      await book(U.m1, c);
+      expect(await join(U.m2, c)).toMatchObject({ action: 'booked' }); // the bug is back
+      expect(await occupancy(c)).toBe(3);
+    } finally {
+      await db.exec(MIGRATION);
+    }
   });
 });
 

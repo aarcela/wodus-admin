@@ -16,6 +16,10 @@ This snapshot is a **reference** of what production actually has. It is **not** 
 
 Use it to stand up a separate test project by reviewing and applying the relevant parts, or as a baseline when comparing future changes. Do not point any test tooling at production (`mcbzisibacsjtumkfpad`).
 
+## Known differences since this snapshot
+
+- `private.join_class_waitlist` in `schema.sql` is the version before the guest-seat fix. The fix is `supabase/migrations/20261201180000_waitlist_join_counts_guests.sql` (open in PR #32, **not applied to production** unless the migration history says so). Its UNDO SQL is at the bottom of that file. When it is applied, refresh this snapshot.
+
 ## Counts at snapshot time
 
 | Object | Count |
