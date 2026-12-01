@@ -53,6 +53,7 @@ scripts/
 
 *.sql
 !supabase/migrations/*.sql
+!supabase/snapshots/**/*.sql
 
 *.txt
 *.toml
