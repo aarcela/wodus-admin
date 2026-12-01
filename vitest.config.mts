@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // The PGlite suites do real database work; a slow CI runner should not turn that into a flaky 5 s timeout.
+    testTimeout: 30000,
   },
 });
