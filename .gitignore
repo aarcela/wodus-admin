@@ -54,6 +54,7 @@ scripts/
 *.sql
 !supabase/migrations/*.sql
 !supabase/snapshots/**/*.sql
+!supabase/proposals/*.sql
 
 *.txt
 *.toml
