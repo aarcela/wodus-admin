@@ -8,7 +8,8 @@ import {
 import { useSearchParams } from 'next/navigation';
 import { useAttendance } from './hooks/useAttendance';
 import Tooltip from '@/components/Tooltip';
-import AddToClassModal from '@/components/AddToClassModal';
+import AddToClassModal, { type SeriesRequest } from '@/components/AddToClassModal';
+import RemoveSeriesOption, { type RemoveSeriesState } from '@/components/RemoveSeriesOption';
 import AddGuestModal from '@/components/AddGuestModal';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useLanguage } from '@/components/LanguageContext';
@@ -53,6 +54,8 @@ export default function AttendancePage() {
     updateStatus,
     updateGuestStatus,
     addAthlete,
+    addAthleteSeries,
+    removeAthleteSeries,
     addGuest,
     removeAthlete,
     removeGuest,
@@ -66,6 +69,7 @@ export default function AttendancePage() {
   const [addingAthlete, setAddingAthlete] = useState(false);
   const [addingGuest, setAddingGuest] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<{ id: string; name: string; kind: 'member' | 'guest' } | null>(null);
+  const [removeSeries, setRemoveSeries] = useState<RemoveSeriesState | null>(null);
   const [overdueConfirm, setOverdueConfirm] = useState<Booking | null>(null);
   const [classTypes, setClassTypes] = useState<ClassTypeRow[]>([]);
   const colorByName = useMemo(() => classTypeColorMap(classTypes), [classTypes]);
@@ -90,6 +94,13 @@ export default function AttendancePage() {
     + guestRoster.filter(g => g.status === 'booked' || g.status === 'attended').length
   );
   const isClassFull = selectedClass ? bookingCount >= selectedClass.max_capacity : false;
+  const seriesAnchor = useMemo(
+    () =>
+      selectedClass
+        ? { classId: selectedClass.id, startTime: selectedClass.start_time, classType: selectedClass.class_type }
+        : null,
+    [selectedClass?.id, selectedClass?.start_time, selectedClass?.class_type], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const rosterUserIds = roster.map(b => b.profiles.id);
   const rosterGuestIds = guestRoster.map(g => g.guest_athlete_id);
   const isToday = date === getGymDate(new Date(), timezone);
@@ -117,6 +128,11 @@ export default function AttendancePage() {
     }
   };
 
+  const handleAddSeries = async (request: SeriesRequest) => {
+    await addAthleteSeries(request);
+    setIsAddModalOpen(false);
+  };
+
   const handleAddGuest = async (input: {
     fullName?: string;
     whatsapp?: string;
@@ -137,8 +153,11 @@ export default function AttendancePage() {
   const handleRemoveConfirm = async () => {
     if (!removeConfirm) return;
     const { id, kind } = removeConfirm;
+    const series = removeSeries;
     setRemoveConfirm(null);
+    setRemoveSeries(null);
     if (kind === 'guest') await removeGuest(id);
+    else if (series?.enabled && series.weekdays.length > 0) await removeAthleteSeries(id, series.weekdays);
     else await removeAthlete(id);
   };
 
@@ -687,6 +706,8 @@ export default function AttendancePage() {
         onSelect={handleAddAthlete}
         excludedUserIds={rosterUserIds}
         adding={addingAthlete}
+        seriesAnchor={seriesAnchor}
+        onSeriesConfirm={handleAddSeries}
       />
 
       <AddGuestModal
@@ -717,11 +738,27 @@ export default function AttendancePage() {
         message={t('Remove {{name}} from the class? Their booking will be deleted.', {
           name: removeConfirm?.name ?? t('this athlete'),
         })}
-        confirmLabel={t('Remove')}
+        confirmLabel={
+          removeSeries?.enabled && removeSeries.count
+            ? t('Remove {{count}} bookings', { count: removeSeries.count })
+            : t('Remove')
+        }
         variant="danger"
         onConfirm={handleRemoveConfirm}
-        onCancel={() => setRemoveConfirm(null)}
-      />
+        onCancel={() => {
+          setRemoveConfirm(null);
+          setRemoveSeries(null);
+        }}
+      >
+        {removeConfirm?.kind === 'member' && selectedClass && (
+          <RemoveSeriesOption
+            key={removeConfirm.id}
+            bookingId={removeConfirm.id}
+            classStartTime={selectedClass.start_time}
+            onChange={setRemoveSeries}
+          />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

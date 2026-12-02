@@ -3,6 +3,7 @@ import { parseMemberPaymentStatus } from '../member-payment-status';
 import { ClassSession, Booking, BookingStatus, CapacityInsight, WaitlistEntry } from '../types/gym';
 import { getGymDayRange, getGymDate, getGymTimeLabel } from '../utils/date';
 import { DEFAULT_GYM_TIMEZONE } from '../gym-timezone';
+import type { SeriesBookingResult } from '../booking-series';
 
 export type ClassUpdateFields = {
   coach_id?: string | null;
@@ -403,6 +404,40 @@ export const classService = {
     }
 
     return data.booking as Booking;
+  },
+
+  /** Preview (commit=false) or book athletes into a class and its weekly repeats. */
+  async bookSeries(input: {
+    classId: string;
+    userIds: string[];
+    weekdays: number[];
+    untilDate: string;
+    commit: boolean;
+  }): Promise<SeriesBookingResult> {
+    const response = await fetch('/api/admin/bookings/series', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Failed to add athlete');
+    return data;
+  },
+
+  /** Preview (commit=false) or remove a booking and the athlete's following ones in its series. */
+  async removeSeries(input: {
+    bookingId: string;
+    weekdays: number[];
+    commit: boolean;
+  }): Promise<{ items: { bookingId: string; classId: string; startTime: string }[]; removed: number }> {
+    const response = await fetch('/api/admin/bookings/series', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Failed to remove athlete');
+    return data;
   },
 
   async deleteBooking(bookingId: string): Promise<void> {

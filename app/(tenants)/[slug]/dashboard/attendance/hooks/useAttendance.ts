@@ -169,6 +169,53 @@ export function useAttendance(initial?: { date?: string | null; classId?: string
     }
   };
 
+  /** Books athletes into the selected class and its weekly repeats (skips full ones). */
+  const addAthleteSeries = async (request: { userIds: string[]; weekdays: number[]; untilDate: string }) => {
+    if (!selectedClassId) return;
+    const classId = selectedClassId;
+    try {
+      const result = await classService.bookSeries({ classId, ...request, commit: true });
+      const full = result.athletes.reduce(
+        (sum, athlete) => sum + athlete.items.filter((item) => item.status === 'full').length,
+        0,
+      );
+      toast(
+        full > 0
+          ? t('Booked {{count}} classes · {{full}} full skipped', { count: result.booked, full })
+          : t('Booked {{count}} classes', { count: result.booked }),
+        'success',
+      );
+      const addedHere = result.athletes.filter((athlete) =>
+        athlete.items.some((item) => item.classId === classId && item.status === 'book'),
+      ).length;
+      if (addedHere > 0) {
+        updateClassBookingCount(classId, addedHere);
+        void fetchRoster(classId);
+      }
+    } catch (error) {
+      console.error(error);
+      toast(t('Failed to add athlete'), 'error');
+      throw error;
+    }
+  };
+
+  /** Removes this booking and the athlete's following booked spots in the series. */
+  const removeAthleteSeries = async (bookingId: string, weekdays: number[]) => {
+    if (!selectedClassId) return;
+    const classId = selectedClassId;
+    const previousRoster = [...roster];
+    setRoster(prev => prev.filter(b => b.id !== bookingId));
+    try {
+      const result = await classService.removeSeries({ bookingId, weekdays, commit: true });
+      updateClassBookingCount(classId, -1);
+      toast(t('Removed from {{count}} classes', { count: result.removed }), 'success');
+    } catch (error) {
+      console.error(error);
+      setRoster(previousRoster);
+      toast(t('Failed to remove athlete'), 'error');
+    }
+  };
+
   const removeAthlete = async (bookingId: string) => {
     if (!selectedClassId) return;
 
@@ -347,6 +394,8 @@ export function useAttendance(initial?: { date?: string | null; classId?: string
     updateStatus,
     updateGuestStatus,
     addAthlete,
+    addAthleteSeries,
+    removeAthleteSeries,
     addGuest,
     removeAthlete,
     removeGuest,
