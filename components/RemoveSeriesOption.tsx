@@ -104,7 +104,9 @@ export default function RemoveSeriesOption({
             {weekdays.length === 0
               ? t('Pick at least one day.')
               : count !== null
-                ? t('{{count}} bookings will be removed. Attended history stays.', { count })
+                ? count === 1
+                  ? t('1 booking will be removed. Attended history stays.')
+                  : t('{{count}} bookings will be removed. Attended history stays.', { count })
                 : null}
           </p>
         </div>

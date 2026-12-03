@@ -740,7 +740,9 @@ export default function AttendancePage() {
         })}
         confirmLabel={
           removeSeries?.enabled && removeSeries.count
-            ? t('Remove {{count}} bookings', { count: removeSeries.count })
+            ? removeSeries.count === 1
+              ? t('Remove 1 booking')
+              : t('Remove {{count}} bookings', { count: removeSeries.count })
             : t('Remove')
         }
         variant="danger"

@@ -179,12 +179,11 @@ export function useAttendance(initial?: { date?: string | null; classId?: string
         (sum, athlete) => sum + athlete.items.filter((item) => item.status === 'full').length,
         0,
       );
-      toast(
-        full > 0
-          ? t('Booked {{count}} classes · {{full}} full skipped', { count: result.booked, full })
-          : t('Booked {{count}} classes', { count: result.booked }),
-        'success',
-      );
+      const bookedText =
+        result.booked === 1 ? t('Booked 1 class') : t('Booked {{count}} classes', { count: result.booked });
+      const fullText =
+        full === 0 ? '' : full === 1 ? t('1 full skipped') : t('{{count}} full skipped', { count: full });
+      toast(fullText ? `${bookedText} · ${fullText}` : bookedText, 'success');
       const addedHere = result.athletes.filter((athlete) =>
         athlete.items.some((item) => item.classId === classId && item.status === 'book'),
       ).length;
@@ -208,7 +207,12 @@ export function useAttendance(initial?: { date?: string | null; classId?: string
     try {
       const result = await classService.removeSeries({ bookingId, weekdays, commit: true });
       updateClassBookingCount(classId, -1);
-      toast(t('Removed from {{count}} classes', { count: result.removed }), 'success');
+      toast(
+        result.removed === 1
+          ? t('Removed from 1 class')
+          : t('Removed from {{count}} classes', { count: result.removed }),
+        'success',
+      );
     } catch (error) {
       console.error(error);
       setRoster(previousRoster);

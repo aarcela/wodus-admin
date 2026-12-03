@@ -247,9 +247,14 @@ export default function AddToClassModal({
     shortcuts.push({ label: t('End of plan'), date: planEnd });
   }
 
+  const fullText = (n: number) => (n === 1 ? t('1 full (skipped)') : t('{{count}} full (skipped)', { count: n }));
+  const alreadyText = (n: number) => (n === 1 ? t('1 already booked') : t('{{count}} already booked', { count: n }));
+
   const warningText = (warning: NonNullable<(typeof athleteResults)[number]['planWarning']>) =>
     warning.kind === 'weekly'
-      ? t('Goes over the {{limit}} per week plan limit in {{weeks}} weeks.', { limit: warning.limit, weeks: warning.weeksOver })
+      ? warning.weeksOver === 1
+        ? t('Goes over the {{limit}} per week plan limit in 1 week.', { limit: warning.limit })
+        : t('Goes over the {{limit}} per week plan limit in {{weeks}} weeks.', { limit: warning.limit, weeks: warning.weeksOver })
       : t('Goes over the {{limit}} class plan limit by {{over}}.', { limit: warning.limit, over: warning.over });
 
   const classLine = seriesAnchor
@@ -555,7 +560,11 @@ export default function AddToClassModal({
                       <CalendarCheck size={20} className="text-pits-primary shrink-0" aria-hidden />
                       <div className="min-w-0">
                         <p className="text-base font-bold text-pits-text">
-                          {toBook === 0 ? t('No new classes to book.') : t('{{count}} classes to book', { count: toBook })}
+                          {toBook === 0
+                            ? t('No new classes to book.')
+                            : toBook === 1
+                              ? t('1 class to book')
+                              : t('{{count}} classes to book', { count: toBook })}
                         </p>
                         {toBook > 0 && (
                           <p className="text-xs text-pits-dim">
@@ -574,8 +583,8 @@ export default function AddToClassModal({
                           const member = memberById.get(athlete.userId);
                           const count = (status: string) => athlete.items.filter((i) => i.status === status).length;
                           const extra = [
-                            count('full') > 0 ? t('{{count}} full (skipped)', { count: count('full') }) : null,
-                            count('already_booked') > 0 ? t('{{count}} already booked', { count: count('already_booked') }) : null,
+                            count('full') > 0 ? fullText(count('full')) : null,
+                            count('already_booked') > 0 ? alreadyText(count('already_booked')) : null,
                           ].filter(Boolean);
                           return (
                             <li key={athlete.userId} className="px-1 py-2">
@@ -605,8 +614,8 @@ export default function AddToClassModal({
                         {(fullCount > 0 || alreadyCount > 0) && (
                           <p className="text-xs text-pits-dim">
                             {[
-                              fullCount > 0 ? t('{{count}} full (skipped)', { count: fullCount }) : null,
-                              alreadyCount > 0 ? t('{{count}} already booked', { count: alreadyCount }) : null,
+                              fullCount > 0 ? fullText(fullCount) : null,
+                              alreadyCount > 0 ? alreadyText(alreadyCount) : null,
                             ]
                               .filter(Boolean)
                               .join(' · ')}
@@ -642,8 +651,12 @@ export default function AddToClassModal({
                 {toBook === 0
                   ? t('Book')
                   : multi
-                    ? t('Book {{count}} classes for {{athletes}} {members}', { count: toBook, athletes: selected.length })
-                    : t('Book {{count}} classes', { count: toBook })}
+                    ? toBook === 1
+                      ? t('Book 1 class for {{athletes}} {members}', { athletes: selected.length })
+                      : t('Book {{count}} classes for {{athletes}} {members}', { count: toBook, athletes: selected.length })
+                    : toBook === 1
+                      ? t('Book 1 class')
+                      : t('Book {{count}} classes', { count: toBook })}
               </button>
             </div>
           </>
