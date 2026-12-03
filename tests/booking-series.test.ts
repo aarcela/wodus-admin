@@ -65,6 +65,22 @@ describe('matchSeriesClasses', () => {
   });
 });
 
+describe('matchSeriesClasses with a cancelled anchor', () => {
+  it('skips the cancelled anchor but keeps the following weeks', () => {
+    const cancelledAnchor = cls('2026-12-07', '08:00', { id: 'cancelled-anchor', is_cancelled: true });
+    const next = cls('2026-12-14', '08:00', { id: 'next' });
+    const result = matchSeriesClasses({
+      anchor: cancelledAnchor,
+      candidates: [cancelledAnchor, next],
+      weekdays: [1],
+      untilDate: '2026-12-31',
+      tz: TZ,
+      now: NOW,
+    });
+    expect(result.map((c) => c.id)).toEqual(['next']);
+  });
+});
+
 describe('classifySeries', () => {
   it('marks already booked before full', () => {
     const a = cls('2026-12-07', '08:00', { id: 'a', max_capacity: 2 });

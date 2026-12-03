@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireStaffApi } from '@/lib/require-staff-api';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { fetchGymTimezone } from '@/lib/gym-timezone';
+import { parseMemberPaymentStatus } from '@/lib/member-payment-status';
 import { getGymDateFromIso, getGymDayRange } from '@/lib/utils/date';
 import {
   MAX_SERIES_ATHLETES,
@@ -118,6 +119,22 @@ async function loadPlan(planId: string | null, tenantId: string): Promise<Series
   return (data as SeriesPlan | null) ?? null;
 }
 
+/**
+ * Whether the app would block this athlete's own bookings for an overdue membership
+ * (`booking_blocked`, as in `book_class`). Staff only get a warning.
+ */
+async function loadBookingBlocked(userId: string, tenantId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.rpc('member_payment_status', {
+    p_tenant: tenantId,
+    p_member: userId,
+  });
+  if (error) {
+    console.error('Series booking payment status error:', error);
+    return false;
+  }
+  return Boolean(parseMemberPaymentStatus(data)?.booking_blocked);
+}
+
 /** The athlete's class start times that count toward plan limits (everything but no_show). */
 async function loadMemberBookingStarts(userId: string, tenantId: string, fromIso: string, toIso: string) {
   const starts: string[] = [];
@@ -186,8 +203,9 @@ export async function POST(request: Request) {
     const candidates = await loadCandidates(anchor, tenantId, untilDate, tz);
     const series = matchSeriesClasses({ anchor, candidates, weekdays, untilDate, tz });
     const seriesIds = series.map((cls) => cls.id);
-    const seriesStart = new Date(series[0].start_time).getTime();
-    const seriesEnd = new Date(series[series.length - 1].start_time).getTime();
+    // A cancelled selected class with nothing after it leaves an empty series.
+    const seriesStart = series.length > 0 ? new Date(series[0].start_time).getTime() : new Date(anchor.start_time).getTime();
+    const seriesEnd = series.length > 0 ? new Date(series[series.length - 1].start_time).getTime() : seriesStart;
 
     // Per athlete: plan, and existing bookings in a window a week past each end (full weeks
     // for weekly limits) that also covers the whole plan period (session packs).
@@ -201,8 +219,11 @@ export async function POST(request: Request) {
           const periodEnd = periodStart + (plan?.validity_days ?? 0) * day;
           const windowFrom = new Date(Math.min(seriesStart - 7 * day, periodStart)).toISOString();
           const windowTo = new Date(Math.max(seriesEnd + 7 * day, periodEnd)).toISOString();
-          const bookings = await loadMemberBookingStarts(member.id, tenantId, windowFrom, windowTo);
-          return { member, plan, periodEnd, bookings };
+          const [bookings, overdue] = await Promise.all([
+            loadMemberBookingStarts(member.id, tenantId, windowFrom, windowTo),
+            loadBookingBlocked(member.id, tenantId),
+          ]);
+          return { member, plan, periodEnd, bookings, overdue };
         }),
       ),
     ]);
@@ -214,10 +235,11 @@ export async function POST(request: Request) {
       athletes.map(({ member, bookings }) => ({ userId: member.id, bookedClassIds: bookings.bookedClassIds })),
     );
 
-    const results: SeriesAthleteResult[] = athletes.map(({ member, plan, periodEnd, bookings }) => {
+    const results: SeriesAthleteResult[] = athletes.map(({ member, plan, periodEnd, bookings, overdue }) => {
       const items = itemsByUser.get(member.id) ?? [];
       return {
         userId: member.id,
+        overdue,
         items,
         planWarning: seriesPlanWarning({
           plan,

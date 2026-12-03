@@ -584,6 +584,12 @@ export default function AddToClassModal({
                                 <span className="text-sm font-bold text-pits-text shrink-0">{count('book')}</span>
                               </div>
                               {extra.length > 0 && <p className="text-xs text-pits-dim">{extra.join(' · ')}</p>}
+                              {athlete.overdue && (
+                                <p className="mt-1 flex items-start gap-1.5 text-xs font-semibold text-pits-danger">
+                                  <AlertTriangle size={13} className="shrink-0 mt-px" aria-hidden />
+                                  <span>{t('Overdue: the app would block their bookings.')}</span>
+                                </p>
+                              )}
                               {athlete.planWarning && (
                                 <p className="mt-1 flex items-start gap-1.5 text-xs font-semibold text-pits-warning">
                                   <AlertTriangle size={13} className="shrink-0 mt-px" aria-hidden />
@@ -605,6 +611,12 @@ export default function AddToClassModal({
                               .filter(Boolean)
                               .join(' · ')}
                           </p>
+                        )}
+                        {athleteResults[0]?.overdue && (
+                          <div className="flex items-start gap-2 rounded-xl bg-pits-danger-soft px-3 py-2 text-xs font-semibold text-pits-danger">
+                            <AlertTriangle size={14} className="shrink-0 mt-px" aria-hidden />
+                            <span>{t('Overdue: the app would block their bookings.')}</span>
+                          </div>
                         )}
                         {athleteResults[0]?.planWarning && (
                           <div className="flex items-start gap-2 rounded-xl bg-pits-warning-soft px-3 py-2 text-xs font-semibold text-pits-warning">

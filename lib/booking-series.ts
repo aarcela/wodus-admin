@@ -46,6 +46,8 @@ export type SeriesPlanWarning =
 
 export type SeriesAthleteResult = {
   userId: string;
+  /** Membership overdue: the app would block this athlete's own bookings. Staff can still book. */
+  overdue: boolean;
   items: SeriesItem[];
   planWarning: SeriesPlanWarning | null;
   /** Last gym-local day of the athlete's plan period, when the plan has one. */
@@ -74,8 +76,9 @@ export function maxSeriesUntil(anchorDate: string): string {
 }
 
 /**
- * Classes in the series of `anchor`, oldest first. The anchor itself is always included;
- * later classes must start in the future and not be cancelled.
+ * Classes in the series of `anchor`, oldest first. The anchor is included even if it already
+ * started (staff add walk-ins to the running class), but never when cancelled. Later classes
+ * must start in the future and not be cancelled.
  */
 export function matchSeriesClasses<T extends SeriesClass>(opts: {
   anchor: T;
@@ -93,7 +96,7 @@ export function matchSeriesClasses<T extends SeriesClass>(opts: {
   const days = new Set(weekdays);
 
   const matches = candidates.filter((cls) => {
-    if (cls.id === anchor.id) return true;
+    if (cls.id === anchor.id) return !cls.is_cancelled;
     if (cls.is_cancelled || cls.class_type !== anchor.class_type) return false;
     const start = new Date(cls.start_time).getTime();
     if (start <= anchorStart || start <= nowMs) return false;
@@ -103,7 +106,7 @@ export function matchSeriesClasses<T extends SeriesClass>(opts: {
     return getGymTimeLabel(cls.start_time, tz) === anchorTime;
   });
 
-  if (!matches.some((cls) => cls.id === anchor.id)) matches.push(anchor);
+  if (!anchor.is_cancelled && !matches.some((cls) => cls.id === anchor.id)) matches.push(anchor);
   return matches.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
 }
 
