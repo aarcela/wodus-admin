@@ -174,3 +174,24 @@ export async function buildPlanChangeFields(
   }
   return fields;
 }
+
+/**
+ * Plan fields for an athlete created by staff (POST /api/admin/users), who is marked paid
+ * (is_solvent = true) from the start. Same period rules as an approved full payment:
+ * pack ('period') plans start now; monthly, weekly and unlimited plans renew on the same
+ * day next month in the gym's timezone. buildPlanChangeFields alone only sets the period
+ * for packs, which left monthly athletes solvent with no renew date.
+ */
+export async function buildNewMemberPlanFields(
+  supabase: SupabaseClient,
+  newPlanId: string,
+  tenantId?: string
+): ReturnType<typeof buildPlanChangeFields> {
+  const fields = await buildPlanChangeFields(supabase, newPlanId, tenantId);
+  if (fields.plan_period_start) return fields;
+  const gymTz = await fetchGymTimezone(supabase, tenantId);
+  return {
+    ...fields,
+    plan_period_start: renewDateToIso(nextMonthlyRenewDate(null, gymTz), gymTz),
+  };
+}
