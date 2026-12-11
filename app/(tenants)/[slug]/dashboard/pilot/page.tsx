@@ -47,6 +47,8 @@ export default function PilotPage() {
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [notes, setNotes] = useState('');
+  // Current time captured once on mount so render stays pure.
+  const [now] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -83,12 +85,12 @@ export default function PilotPage() {
       Math.min(
         60,
         Math.floor(
-          (Date.now() - new Date(baseline.start_date).getTime()) /
+          (now - new Date(baseline.start_date).getTime()) /
             (24 * 60 * 60 * 1000)
         ) + 1
       )
     );
-  }, [baseline]);
+  }, [baseline, now]);
 
   const startPilot = async () => {
     setStarting(true);

@@ -29,8 +29,7 @@ jobs:
 
       - name: Lint
         run: pnpm lint
-        # Existing main is not clean: 58 errors, 30 warnings (mostly react-hooks and any).
-        continue-on-error: true
+        # Blocking: main has 0 lint errors (react-hooks/set-state-in-effect is a warning).
 
       - name: Typecheck
         run: pnpm typecheck
