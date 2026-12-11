@@ -211,9 +211,14 @@ export async function POST(request: Request) {
   }
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function DELETE(request: Request) {
   const staffAuth = await requireStaffApi();
   if ('error' in staffAuth) return staffAuth.error;
+  // Same tenant resolution as PATCH / POST above: the caller's own gym.
+  const staffTenantId = staffAuth.profile.tenant_id as string | null;
 
   try {
     const body = await request.json();
@@ -226,12 +231,29 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const { error } = await supabaseAdmin
+    if (typeof bookingId !== 'string' || !UUID_RE.test(bookingId)) {
+      return NextResponse.json({ error: 'Invalid booking id' }, { status: 400 });
+    }
+
+    if (!staffTenantId) {
+      return NextResponse.json(
+        { error: 'Missing tenant context.' },
+        { status: 400 }
+      );
+    }
+
+    // Service role bypasses RLS, so scope the delete to the caller's gym here.
+    const { data, error } = await supabaseAdmin
       .from('bookings')
       .delete()
-      .eq('id', bookingId);
+      .eq('id', bookingId)
+      .eq('tenant_id', staffTenantId)
+      .select('id');
 
     if (error) throw error;
+    if (!data || data.length === 0) {
+      return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

@@ -18,6 +18,9 @@ import {
   type SeriesPlan,
 } from '@/lib/booking-series';
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function normalizeUserIds(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const ids = value.filter((id): id is string => typeof id === 'string' && id.length > 0);
@@ -181,6 +184,9 @@ export async function POST(request: Request) {
     if (typeof classId !== 'string' || userIds.length === 0 || !isValidDateStr(untilDate) || weekdays.length === 0) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
+    if (!UUID_RE.test(classId) || !userIds.every((id) => UUID_RE.test(id))) {
+      return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
+    }
     if (userIds.length > MAX_SERIES_ATHLETES) {
       return NextResponse.json({ error: 'Too many athletes' }, { status: 400 });
     }
@@ -317,6 +323,9 @@ export async function DELETE(request: Request) {
     const weekdays = normalizeWeekdays((body as Record<string, unknown>).weekdays);
     if (typeof bookingId !== 'string' || weekdays.length === 0) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+    if (!UUID_RE.test(bookingId)) {
+      return NextResponse.json({ error: 'Invalid booking id' }, { status: 400 });
     }
 
     const { data: booking, error: bookingError } = await supabaseAdmin
