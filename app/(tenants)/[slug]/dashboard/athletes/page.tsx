@@ -78,6 +78,8 @@ export default function AthletesPage() {
   });
 
   const [callerRole, setCallerRole] = useState<string | null>(null);
+  // Current time captured once on mount so render stays pure.
+  const [now] = useState(() => Date.now());
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [emailConfirmed, setEmailConfirmed] = useState(true);
   const [membershipPlans, setMembershipPlans] = useState<MembershipPlan[]>([]);
@@ -771,7 +773,7 @@ export default function AthletesPage() {
                     const lastVisitDate = lastVisit ? new Date(lastVisit.created_at) : null;
                     const inactiveDays = lastVisitDate
                       ? Math.floor(
-                          (Date.now() - lastVisitDate.getTime()) / (1000 * 3600 * 24)
+                          (now - lastVisitDate.getTime()) / (1000 * 3600 * 24)
                         )
                       : null;
                     const isSelected = selectedIds.has(profile.id);
