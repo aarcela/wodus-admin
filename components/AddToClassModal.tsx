@@ -342,6 +342,7 @@ export default function AddToClassModal({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label={t('Search by name...')}
+                  data-testid="add-athlete-search"
                   className="w-full h-12 sm:h-11 pl-9 pr-3 bg-pits-surface-muted border border-pits-edge rounded-xl text-base sm:text-sm text-pits-text placeholder:text-pits-dim focus:ring-2 focus:ring-pits-primary/40 focus:border-pits-primary outline-none transition-all"
                   autoFocus={focusSearch}
                 />
@@ -381,6 +382,8 @@ export default function AddToClassModal({
                         <button
                           type="button"
                           onClick={() => pick(member.id)}
+                          data-testid="add-athlete-option"
+                          data-user-id={member.id}
                           disabled={busy || (repeat && atCap && !isSelected)}
                           aria-pressed={repeat ? isSelected : undefined}
                           className="w-full min-h-14 flex items-center gap-3 px-3 py-2 sm:rounded-lg sm:border sm:border-transparent hover:bg-pits-surface-muted sm:hover:border-pits-edge active:bg-pits-surface-muted transition-colors text-left disabled:opacity-50"

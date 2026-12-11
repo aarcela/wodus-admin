@@ -313,6 +313,8 @@ export default function AttendancePage() {
                     key={cls.id}
                     role="button"
                     tabIndex={0}
+                    data-testid="attendance-class"
+                    data-class-id={cls.id}
                     onClick={() => setSelectedClassId(cls.id)}
                     onKeyDown={(e) => e.key === 'Enter' && setSelectedClassId(cls.id)}
                     className={`w-full text-left p-3 rounded-lg border transition-all hover:shadow-md cursor-pointer group
@@ -445,6 +447,7 @@ export default function AttendancePage() {
                     <button
                       type="button"
                       onClick={() => setIsAddModalOpen(true)}
+                      data-testid="add-athlete"
                       disabled={isClassFull}
                       title={isClassFull ? t('Class is at full capacity') : undefined}
                       className="inline-flex min-h-9 items-center gap-1.5 px-2.5 bg-pits-primary text-pits-dark-text rounded-lg hover:bg-pits-primary-dark transition-all shadow-sm active:scale-95 text-xs font-semibold disabled:opacity-40 disabled:active:scale-100"
@@ -535,6 +538,7 @@ export default function AttendancePage() {
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     onClick={() => setIsAddModalOpen(true)}
+                      data-testid="add-athlete"
                     disabled={isClassFull}
                     className="flex items-center px-4 py-2 bg-pits-primary text-pits-dark-text rounded-lg text-xs font-black uppercase tracking-wider hover:bg-pits-primary-dark transition-all disabled:opacity-50"
                   >
@@ -558,6 +562,9 @@ export default function AttendancePage() {
                   return (
                     <div
                       key={booking.id}
+                      data-testid="roster-row"
+                      data-booking-id={booking.id}
+                      data-status={booking.status}
                       className={`group flex items-center gap-1 pr-2 sm:pr-3 transition-colors ${
                         attended ? 'bg-pits-positive-soft' : missed ? 'opacity-60' : 'hover:bg-gray-50'
                       }`}
@@ -565,6 +572,7 @@ export default function AttendancePage() {
                       <button
                         type="button"
                         onClick={() => toggleAttendance(booking)}
+                        data-testid="roster-checkin"
                         className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 text-left"
                       >
                         <div className="w-9 h-9 rounded-full bg-gray-200 flex items-center justify-center text-xs font-bold text-gray-500 overflow-hidden shrink-0">
@@ -606,6 +614,7 @@ export default function AttendancePage() {
                         <button
                           type="button"
                           onClick={() => setRemoveConfirm({ id: booking.id, name: booking.profiles.full_name, kind: 'member' })}
+                          data-testid="roster-remove"
                           aria-label={t('Remove from class')}
                           className="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-gray-300 hover:bg-pits-warning-soft hover:text-pits-warning transition-colors md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
                         >

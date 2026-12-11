@@ -79,6 +79,7 @@ export default function ConfirmDialog({
           </button>
           <button
             onClick={onConfirm}
+            data-testid="confirm-dialog-confirm"
             className={`flex-1 inline-flex items-center justify-center gap-1.5 py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg transition-all active:scale-95 ${styles.button}`}
           >
             {confirmLabel}
