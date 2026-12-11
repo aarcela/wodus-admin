@@ -208,9 +208,8 @@ describe('POST /api/admin/bookings/series', () => {
     expect((await call(POST, args)).status).toBe(400);
   });
 
-  // BUG (minor, kept as it.fails): an id that is not a UUID makes Postgres throw, and the route answers 500
-  // "Internal Server Error" instead of a 4xx. Flip to `it` once ids are validated.
-  it.fails('answers 4xx (not 500) for an id that is not a UUID', async () => {
+  // Fixed in #36: ids are validated before hitting Postgres.
+  it('answers 4xx (not 500) for an id that is not a UUID', async () => {
     const ids = await weeklyClasses(1);
     const res = await call(POST, { ...(await seriesArgs(ids)), classId: 'not-a-uuid', userIds: [U.m1] });
     expect(res.status).toBeLessThan(500);
@@ -286,8 +285,8 @@ describe('DELETE /api/admin/bookings/series (clear an athlete from the following
     expect(await bookedClassIds(U.m1)).toEqual([ids[0]]);
   });
 
-  // BUG (minor, kept as it.fails): a booking id that is not a UUID makes Postgres throw -> 500.
-  it.fails('answers 4xx (not 500) for a booking id that is not a UUID', async () => {
+  // Fixed in #36: malformed booking ids answer 400.
+  it('answers 4xx (not 500) for a booking id that is not a UUID', async () => {
     const res = await call(DELETE, { bookingId: 'not-a-uuid', weekdays: [1] }, 'DELETE');
     expect(res.status).toBeLessThan(500);
   });

@@ -183,9 +183,8 @@ describe('DELETE /api/admin/bookings (cancel an athlete\'s booking)', () => {
     expect((await call(DELETE, { bookingId: 'x' }, 'DELETE')).status).toBe(401);
   });
 
-  // The route deletes by id only, with the service role, so it ignores the staff member's gym.
-  // A separate PR fixes this; flip `it.fails` to `it` there.
-  it.fails('an admin of another gym cannot delete this gym\'s booking (cross-tenant delete)', async () => {
+  // Fixed in #36: the delete is scoped to the staff member's gym.
+  it('an admin of another gym cannot delete this gym\'s booking (cross-tenant delete)', async () => {
     const c = await createClass(db, 5);
     const id = (await db.query<{ id: string }>(`insert into bookings (class_id, user_id, status, tenant_id) values ($1,$2,'booked',$3) returning id`, [c, U.m1, T1])).rows[0].id;
     routeEnv.staff = adminOfGym2();
