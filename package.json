@@ -17,7 +17,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:demo": "node --import ./scripts/ts-alias-register.mjs --test scripts/test-demo-parse.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@sentry/nextjs": "^11.0.0",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^20.19.43",
     "@types/nodemailer": "^8.0.2",
