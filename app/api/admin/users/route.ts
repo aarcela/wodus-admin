@@ -8,7 +8,7 @@ import { buildMemberInviteEmailLink } from '@/lib/member-invite-link';
 import { isPlausibleE164, normalizeToE164 } from '@/lib/phone';
 import { requireStaffApi } from '@/lib/require-staff-api';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { buildPlanChangeFields } from '@/lib/plan-period';
+import { buildNewMemberPlanFields, buildPlanChangeFields } from '@/lib/plan-period';
 import { sendMemberInviteEmail } from '@/lib/email/memberInviteEmail';
 import { getTenantDisplayName } from '@/lib/email/tenant-name';
 import { findUserIdByPhone, syncAuthPhone } from '@/lib/sync-auth-phone';
@@ -240,7 +240,12 @@ export async function POST(request: Request) {
 
     profileUpdate.plan = planId;
 
-    const planFields = await buildPlanChangeFields(supabaseAdmin, planId, tenantId);
+    // Athletes are created as paid, so they need a renew date whatever the plan type.
+    // Staff accounts keep the old behaviour (only pack plans get a period).
+    const planFields =
+      profileRole === 'member'
+        ? await buildNewMemberPlanFields(supabaseAdmin, planId, tenantId)
+        : await buildPlanChangeFields(supabaseAdmin, planId, tenantId);
     if (planFields.plan_period_start) {
       profileUpdate.plan_period_start = planFields.plan_period_start;
     }

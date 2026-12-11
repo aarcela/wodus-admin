@@ -46,6 +46,48 @@ export default function EditAthleteModal({ isOpen, onClose, onSuccess, userId }:
     is_solvent: true
   });
 
+  const fetchUserData = async () => {
+    if (!userId) return;
+    
+    setFetching(true);
+    try {
+      const response = await fetch(`/api/admin/users/${userId}`);
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to fetch user data');
+      }
+
+      const userRole = data.role || 'member';
+      setLoadedUserRole(userRole);
+      setFormData({
+        full_name: data.full_name || '',
+        email: data.email || '',
+        phone: data.phone || '',
+        password: '', // Don't pre-fill password
+        role: userRole,
+        plan: data.plan || membershipPlans[0]?.id || '',
+        plan_period_start: getRenewDateInputValue(
+          {
+            plan_period_start: data.plan_period_start,
+            is_solvent: data.is_solvent ?? true,
+          },
+          timezone,
+        ),
+        inscription_plan: data.inscription_plan || 'standard',
+        inscription_paid: data.inscription_paid ?? false,
+        discount: data.discount !== null ? String(data.discount) : '',
+        is_solvent: data.is_solvent ?? true
+      });
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to load user data';
+      toast(errorMessage, 'error');
+      onClose();
+    } finally {
+      setFetching(false);
+    }
+  };
+
   // Fetch user data when modal opens
   useEffect(() => {
     if (isOpen && userId) {
@@ -97,48 +139,6 @@ export default function EditAthleteModal({ isOpen, onClose, onSuccess, userId }:
       setFormData(prev => ({ ...prev, role: 'member' }));
     }
   }, [callerRole, formData.role, loadedUserRole]);
-
-  const fetchUserData = async () => {
-    if (!userId) return;
-    
-    setFetching(true);
-    try {
-      const response = await fetch(`/api/admin/users/${userId}`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch user data');
-      }
-
-      const userRole = data.role || 'member';
-      setLoadedUserRole(userRole);
-      setFormData({
-        full_name: data.full_name || '',
-        email: data.email || '',
-        phone: data.phone || '',
-        password: '', // Don't pre-fill password
-        role: userRole,
-        plan: data.plan || membershipPlans[0]?.id || '',
-        plan_period_start: getRenewDateInputValue(
-          {
-            plan_period_start: data.plan_period_start,
-            is_solvent: data.is_solvent ?? true,
-          },
-          timezone,
-        ),
-        inscription_plan: data.inscription_plan || 'standard',
-        inscription_paid: data.inscription_paid ?? false,
-        discount: data.discount !== null ? String(data.discount) : '',
-        is_solvent: data.is_solvent ?? true
-      });
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to load user data';
-      toast(errorMessage, 'error');
-      onClose();
-    } finally {
-      setFetching(false);
-    }
-  };
 
   if (!isOpen) return null;
 

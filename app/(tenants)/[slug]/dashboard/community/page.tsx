@@ -103,7 +103,7 @@ export default function CommunityPage() {
             <Filter className="absolute left-3 top-1/2 -translate-y-1/2 text-pits-dim" size={14} />
             <select
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value as any)}
+              onChange={(e) => setFilterType(e.target.value as PostType | 'all')}
               className="pl-9 pr-4 py-2 bg-pits-surface-elevated border border-pits-edge rounded-xl text-sm font-bold text-pits-text appearance-none focus:outline-none focus:ring-2 focus:ring-pits-red/20 focus:border-pits-red transition-all"
             >
               <option value="all">{t('All Types')}</option>

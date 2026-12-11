@@ -71,23 +71,6 @@ export default function FeedbackPage() {
   const [evaluations, setEvaluations] = useState<CoachEvaluation[]>([]);
   const [criticalCount, setCriticalCount] = useState(0);
 
-  useEffect(() => {
-    fetchFeedback();
-    fetchStats();
-    fetchCoaches();
-  }, [currentPage, filterRating, filterCoach]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (currentPage !== 1) {
-        setCurrentPage(1);
-      } else {
-        fetchFeedback();
-      }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
   const fetchStats = async () => {
     const { data } = await supabase
       .from('coach_feedback')
@@ -212,6 +195,23 @@ export default function FeedbackPage() {
     }
     setLoading(false);
   };
+
+  useEffect(() => {
+    fetchFeedback();
+    fetchStats();
+    fetchCoaches();
+  }, [currentPage, filterRating, filterCoach]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (currentPage !== 1) {
+        setCurrentPage(1);
+      } else {
+        fetchFeedback();
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
 
   const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE);
 
