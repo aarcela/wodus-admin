@@ -11,6 +11,21 @@ These tests load `supabase/snapshots/prod-2026-11-30/schema.sql` into PGlite (in
 | `integrity-checks.test.ts` | `supabase/checks/integrity.sql` on clean data and with planted anomalies |
 | `approve-payment.test.ts`, `proof-reference-unique.test.ts` | Older tests on a minimal hand-written schema (PR #29) |
 
+## Route and service tests (`tests/api/`)
+
+These run the real Next route handlers (`/api/admin/bookings`, `/api/admin/bookings/series`, `/api/admin/payments/register`) and `financialService.approvePayment` / `rejectPayment` on top of the same PGlite production schema, so queries, constraints, triggers and (for signed-in clients) RLS are real.
+
+| File | What it covers |
+|---|---|
+| `api/helpers/pg-supabase.ts` | A small supabase-js look-alike over PGlite (`serviceClient` = service role, `userClient(uid)` = signed-in browser client with RLS). Supports only what these routes use |
+| `api/helpers/route-env.ts` | Per-test switchboard: which database client the routes see and who is "logged in" |
+| `api/bookings-route.test.ts` | Staff book / mark attended / remove a booking: capacity incl. guests, double booking, other-gym isolation, overdue check-in block + override log, waitlist promotion |
+| `api/bookings-series-route.test.ts` | "Book every week": preview vs commit, idempotency, weekdays / end date, cancelled classes, full classes, several athletes, waitlist cleanup, plan warning, clearing a series |
+| `api/payment-approval.test.ts` | Approve / reject payments: monthly renew date, session packs, partial payments, who may approve, stale clicks; desk payments agree with `approve_payment` |
+| `api/require-staff-api.test.ts` | The staff login gate: 401, 403 for coach / member, expired-trial write lock |
+
+Real bugs these tests found are kept as `it.fails(...)` with a `BUG` comment above them. Flip them to `it` when the app code is fixed. Auth (Supabase Auth, cookies) and push delivery are stubbed. Authentication of `requireStaffApi` is replaced in the route tests and tested on its own.
+
 ## KNOWN ISSUE tests
 
 They assert the **current, insecure** behaviour so CI stays green while PR #31 is open, and they prove each hole can really be reproduced. The expected "after PR #31" behaviour is written in a comment on the assertion.
