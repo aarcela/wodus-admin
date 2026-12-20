@@ -1,0 +1,128 @@
+name: E2E (Vercel preview)
+
+# Runs the Playwright admin tests against the Vercel preview of a commit as soon as Vercel reports the
+# deployment as ready. It needs repository secrets (see README, "End-to-end tests"). When they are not set,
+# every test step is skipped and the run still ends green: it never fails because of missing configuration.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Preview URL to test (https://...vercel.app)'
+        required: true
+      sha:
+        description: 'Commit to check out (defaults to the default branch)'
+        required: false
+
+# One run at a time: every run uses the same test gym, athlete and payment.
+concurrency:
+  group: e2e-test-gym
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  e2e:
+    name: admin E2E on the preview
+    # Only successful Vercel *preview* deployments (not production), or a manual run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       startsWith(github.event.deployment.environment, 'Preview'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.deployment.sha || inputs.sha || github.sha }}
+      E2E_BASE_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url || inputs.base_url }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+      E2E_GYM_SLUG: ${{ secrets.E2E_GYM_SLUG }}
+      E2E_ATHLETE_NAME: ${{ secrets.E2E_ATHLETE_NAME }}
+      E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+      E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Check configuration
+        id: gate
+        run: |
+          missing=""
+          for name in E2E_BASE_URL VERCEL_AUTOMATION_BYPASS_SECRET E2E_ADMIN_EMAIL E2E_ADMIN_PASSWORD E2E_GYM_SLUG E2E_ATHLETE_NAME E2E_SUPABASE_URL E2E_SUPABASE_ANON_KEY; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=E2E skipped::Not configured, missing:$missing"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "reason=skipped (secrets not set)" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mark the commit as pending
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/statuses/$SHA" \
+            -f state=pending -f context="E2E (preview)" -f description="Running against $E2E_BASE_URL" \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Checkout
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Set up pnpm
+        if: steps.gate.outputs.run == 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+
+      - name: Set up Node.js
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright
+        id: playwright
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm test:e2e
+
+      - name: Upload report
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Report the result on the commit
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.gate.outputs.run }}" != "true" ]; then
+            state=success; desc="${{ steps.gate.outputs.reason }}"
+          elif [ "${{ steps.playwright.outcome }}" = "success" ]; then
+            state=success; desc="Admin E2E passed on the preview"
+          else
+            state=failure; desc="Admin E2E failed, see the run"
+          fi
+          gh api "repos/${{ github.repository }}/statuses/$SHA" \
+            -f state="$state" -f context="E2E (preview)" -f description="$desc" \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

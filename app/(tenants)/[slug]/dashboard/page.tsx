@@ -150,6 +150,8 @@ export default function DashboardPage() {
       <button
         type="button"
         onClick={() => setReviewId(payment.id)}
+        data-testid="payment-review"
+        data-payment-id={payment.id}
         title={t('Review')}
         className={`inline-flex items-center justify-center rounded-xl bg-pits-primary text-pits-dark-text hover:bg-pits-primary-soft font-black text-[11px] tracking-[0.05em] transition-all shadow-sm active:scale-95 ${
           compact ? 'h-9 w-full px-3' : 'h-9 px-3'

@@ -307,6 +307,7 @@ function ReviewBody<P extends ReviewPayment>({
               <button
                 type="button"
                 onClick={() => void approve()}
+                data-testid="payment-approve"
                 disabled={busy}
                 className={`h-10 flex-1 px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 ${
                   confirmNoProof
