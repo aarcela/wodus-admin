@@ -1,12 +1,16 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { ADMIN_ROLE_ASSIGN_FORBIDDEN, canAssignProfileRole } from '@/lib/auth';
 import { isPlausibleE164, normalizeToE164 } from '@/lib/phone';
-import { buildMembershipActivationFields, buildPlanChangeFields } from '@/lib/plan-period';
+import {
+  buildMembershipActivationFields,
+  buildNewMemberPlanFields,
+  buildPlanChangeFields,
+} from '@/lib/plan-period';
+import { nextMonthlyRenewDate, renewDateToIso } from '@/lib/renew-date';
 import { requireStaffApi } from '@/lib/require-staff-api';
-import { renewDateToIso } from '@/lib/renew-date';
 import { fetchGymTimezone } from '@/lib/gym-timezone';
 import { findUserIdByPhone, syncAuthPhone } from '@/lib/sync-auth-phone';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,17 +55,6 @@ async function validatePlanForTenant(tenantId: string, planId: string): Promise<
   if (error) throw error;
   return !!data?.id;
 }
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  }
-);
 
 // GET - Fetch user data including email
 export async function GET(
@@ -170,7 +163,7 @@ export async function PUT(
 
     const { data: existingProfile, error: existingError } = await supabaseAdmin
       .from('profiles')
-      .select('role, plan, tenant_id')
+      .select('role, plan, tenant_id, is_solvent, plan_period_start')
       .eq('id', id)
       .single();
 
@@ -319,6 +312,24 @@ export async function PUT(
           String(plan_period_start).slice(0, 10),
           await fetchGymTimezone(staffAuth.supabase, tenantId)
         );
+      }
+    }
+
+    // A paid athlete always needs a renew date (same rule as creating one, PR #35):
+    // a plan change or a cleared date must not leave a solvent member without one.
+    const finalSolvent = profileUpdateData.is_solvent ?? existingProfile.is_solvent ?? false;
+    const finalPeriodStart =
+      'plan_period_start' in profileUpdateData
+        ? profileUpdateData.plan_period_start
+        : existingProfile.plan_period_start;
+    if (profileUpdateData.role === 'member' && finalSolvent && !finalPeriodStart) {
+      const finalPlan = profileUpdateData.plan ?? (existingProfile.plan as string | null);
+      if (finalPlan && UUID_RE.test(finalPlan)) {
+        const planFields = await buildNewMemberPlanFields(supabaseAdmin, finalPlan, tenantId ?? undefined);
+        profileUpdateData.plan_period_start = planFields.plan_period_start ?? null;
+      } else {
+        const gymTz = await fetchGymTimezone(supabaseAdmin, tenantId);
+        profileUpdateData.plan_period_start = renewDateToIso(nextMonthlyRenewDate(null, gymTz), gymTz);
       }
     }
 

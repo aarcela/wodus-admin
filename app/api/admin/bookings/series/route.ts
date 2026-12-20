@@ -330,7 +330,7 @@ export async function DELETE(request: Request) {
 
     const { data: booking, error: bookingError } = await supabaseAdmin
       .from('bookings')
-      .select('id, user_id, class_id')
+      .select('id, user_id, class_id, status')
       .eq('id', bookingId)
       .eq('tenant_id', tenantId)
       .maybeSingle();
@@ -348,10 +348,11 @@ export async function DELETE(request: Request) {
     const series = matchSeriesClasses({ anchor, candidates, weekdays, untilDate, tz });
     const startById = new Map(series.map((cls) => [cls.id, cls.start_time]));
 
-    // Only future "booked" spots; attended / no-show history stays. The anchor goes regardless.
-    const removable: { bookingId: string; classId: string; startTime: string }[] = [
-      { bookingId: booking.id as string, classId: anchor.id, startTime: anchor.start_time },
-    ];
+    // Only "booked" spots go; attended / no-show history stays, the anchor included.
+    const removable: { bookingId: string; classId: string; startTime: string }[] = [];
+    if (booking.status === 'booked') {
+      removable.push({ bookingId: booking.id as string, classId: anchor.id, startTime: anchor.start_time });
+    }
     const laterIds = series.map((cls) => cls.id).filter((id) => id !== anchor.id);
     for (const ids of chunk(laterIds)) {
       const { data, error } = await supabaseAdmin
@@ -376,6 +377,7 @@ export async function DELETE(request: Request) {
         .from('bookings')
         .delete()
         .eq('tenant_id', tenantId)
+        .eq('status', 'booked')
         .in('id', ids)
         .select('id');
       if (error) throw error;

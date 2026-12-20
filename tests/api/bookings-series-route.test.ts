@@ -275,10 +275,7 @@ describe('DELETE /api/admin/bookings/series (clear an athlete from the following
     expect((await call(DELETE, { bookingId: 'x', weekdays: [1] }, 'DELETE')).status).toBe(401);
   });
 
-  // BUG (minor, kept as it.fails): the anchor booking is always removed, even when it is already
-  // "attended", so clearing a series from a past/ongoing class erases that athlete's attendance (it feeds
-  // streaks). Later weeks keep their attended rows; only the anchor does not. Flip to `it` when fixed.
-  it.fails('keeps an attended anchor booking (attendance history) when clearing the series', async () => {
+  it('keeps an attended anchor booking (attendance history) when clearing the series', async () => {
     const { ids, weekdays, bookingId } = await bookedSeries(2);
     await db.query(`update bookings set status = 'attended' where id = $1`, [bookingId]);
     await call(DELETE, { bookingId, weekdays, commit: true }, 'DELETE');
