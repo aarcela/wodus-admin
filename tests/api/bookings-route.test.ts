@@ -95,10 +95,7 @@ describe('POST /api/admin/bookings (staff book an athlete in)', () => {
     expect((await call(POST, { classId: c, userId: U.m1 })).status).toBe(200);
   });
 
-  // BUG (low severity, kept as it.fails): book_class and the series route end the athlete's active waitlist
-  // spot for the class when they get booked. This single-booking route does not, so an athlete that staff
-  // book by hand stays "active" on that class's waitlist. Flip to `it` when the route is fixed.
-  it.fails('ends the athlete\'s active waitlist spot for the class (like book_class and the series route do)', async () => {
+  it('ends the athlete\'s active waitlist spot for the class (like book_class and the series route do)', async () => {
     const c = await createClass(db, 5);
     await db.query(`insert into class_waitlist (tenant_id, class_id, user_id, status) values ($1,$2,$3,'active')`, [T1, c, U.m2]);
     expect((await call(POST, { classId: c, userId: U.m2 })).status).toBe(200);

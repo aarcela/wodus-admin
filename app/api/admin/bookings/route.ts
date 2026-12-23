@@ -192,6 +192,17 @@ export async function POST(request: Request) {
       throw new Error('Booking tenant_id was not set correctly.');
     }
 
+    // Mirrors book_class: a booking ends that athlete's active waitlist spot for the class.
+    const now = new Date().toISOString();
+    const { error: waitlistError } = await supabaseAdmin
+      .from('class_waitlist')
+      .update({ status: 'promoted', promoted_at: now, status_reason: null, updated_at: now })
+      .eq('tenant_id', staffTenantId)
+      .eq('class_id', classId)
+      .eq('user_id', userId)
+      .eq('status', 'active');
+    if (waitlistError) console.error('Admin booking waitlist cleanup error:', waitlistError);
+
     const profile = Array.isArray(booking.profiles) ? booking.profiles[0] : booking.profiles;
 
     return NextResponse.json({
